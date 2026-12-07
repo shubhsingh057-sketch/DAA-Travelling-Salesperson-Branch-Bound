@@ -1,0 +1,290 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{hyperref}
+\usepackage{fancyhdr}
+\usepackage{enumitem}
+\usepackage{caption}
+\definecolor{upesnavy}{RGB}{23,54,93}
+\definecolor{codegray}{RGB}{245,247,250}
+\hypersetup{colorlinks=true,linkcolor=upesnavy,urlcolor=upesnavy}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small DAA Assignment | Travelling Salesperson Problem}
+\rhead{\small Yashvardhan Singh}
+\cfoot{\thepage}
+\lstset{basicstyle=\ttfamily\small,backgroundcolor=\color{codegray},breaklines=true,
+frame=single,keywordstyle=\color{upesnavy}\bfseries,showstringspaces=false}
+\newcommand{\submissiondate}{7 December 2026}
+\begin{document}
+\begin{titlepage}
+\centering
+\vspace*{0.7cm}
+{\Large\textbf{UPES, Dehradun}}\\[0.2cm]
+{\large School of Computer Science}\\
+{\large Artificial Intelligence Cluster}\\[1.5cm]
+{\color{upesnavy}\rule{\linewidth}{1.2pt}}\\[0.45cm]
+{\LARGE\bfseries TRAVELLING SALESPERSON PROBLEM}\\[0.2cm]
+{\Large\bfseries USING BRANCH \& BOUND}\\[0.15cm]
+{\large\bfseries (REDUCED COST MATRIX)}\\[0.45cm]
+{\color{upesnavy}\rule{\linewidth}{1.2pt}}\\[0.55cm]
+{\large Mid-Semester Assignment Report}\\[1.1cm]
+\begin{tabular}{>{\bfseries}p{4.2cm}p{8cm}}
+Course: & Design and Analysis of Algorithms (CSEG3053)\\[0.23cm]
+Student: & Yashvardhan Singh\\[0.23cm]
+SAP ID: & 590021777\\[0.23cm]
+Batch: & B17\\[0.23cm]
+Semester: & III (Aug--Dec 2026)\\[0.23cm]
+Submitted to: & Kunwar Siddharth, Assistant Professor\\[0.23cm]
+Date: & \submissiondate
+\end{tabular}
+\vfill
+\includegraphics[width=1.25in]{github_qr_code.png}\\[0.1cm]
+{\small Scan to open the project GitHub profile}\\[0.35cm]
+{\small\textit{Prepared for submission as a soft-copy PDF and printed hard copy.}}
+\end{titlepage}
+
+\begin{abstract}
+The Travelling Salesperson Problem (TSP) asks for a minimum-cost tour that visits every city exactly once and returns to the starting city. This report studies an exact solution using Branch and Bound with the Reduced Cost Matrix method. The method creates a lower bound by reducing every row and column of a cost matrix. It then explores partial tours in increasing order of their lower bounds, using a priority queue. Branches whose lower bounds cannot improve the best complete tour are pruned. A five-city example demonstrates row reduction, column reduction, branching, and the final optimal route. A Python implementation and animation are included to illustrate how the route is constructed.
+\end{abstract}
+
+\vspace{-0.5em}
+\tableofcontents
+\clearpage
+
+\section{Introduction}
+The Travelling Salesperson Problem is a classic combinatorial optimization problem. A salesperson must visit a set of cities, visit each city exactly once, and return to the starting city while minimizing the total travel cost. The cost may represent distance, time, fuel, or money.
+
+TSP is important because it models practical routing and scheduling problems. Examples include delivery planning, logistics, circuit-board drilling, vehicle routing subproblems, and manufacturing operations. The number of possible tours grows rapidly as the number of cities increases, making a direct search expensive for larger inputs.
+
+\section{Problem Definition and Core Idea}
+Given a set of $n$ cities and a cost matrix $C$, where $C[i][j]$ is the cost of travelling from city $i$ to city $j$, find a minimum-cost Hamiltonian cycle. The diagonal entries are set to infinity because travelling from a city to itself is not allowed.
+
+\begin{center}
+\fcolorbox{upesnavy}{white}{\parbox{0.88\linewidth}{
+\textbf{In simple words:}\\
+Branching: create choices by selecting the next city in a partial tour.\\
+Bounding: calculate a lower bound on the best possible completion of that partial tour.\\
+Pruning: discard a partial tour if its lower bound is no better than the best complete tour already found.
+}}
+\end{center}
+
+Unlike a greedy method, Branch and Bound does not simply commit to the locally cheapest edge. It explores promising alternatives while using mathematical bounds to avoid exploring branches that cannot lead to a better answer.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\linewidth]{figures/tsp_cost_graph.png}
+\caption{Five-city directed cost graph used in the worked example. Edge labels represent travel costs.}
+\end{figure}
+
+\section{Reduced Cost Matrix: Mathematical Formulation}
+A row is reduced when its smallest finite entry is zero. A column is reduced when its smallest finite entry is zero. A matrix is reduced when all rows and columns are reduced.
+
+\subsection{Row Reduction}
+For each row $i$, find its smallest finite value $r_i$ and subtract it from every finite entry in that row. The row reduction amount is
+\[
+R=\sum_{i=1}^{n}r_i.
+\]
+
+\subsection{Column Reduction}
+After row reduction, for each column $j$, find its smallest finite value $c_j$ and subtract it from every finite entry in that column. The column reduction amount is
+\[
+K=\sum_{j=1}^{n}c_j.
+\]
+
+The initial lower bound is
+\[
+LB_{\text{root}}=R+K.
+\]
+The reductions give a lower bound because any valid tour must select one outgoing edge from every city and one incoming edge into every city. The matrix relaxation does not yet enforce that all selected edges form one connected tour, so its cost cannot exceed the optimal tour cost.
+
+\subsection{Branch Cost}
+When a partial tour at city $i$ chooses city $j$ next, the child lower bound is
+\[
+LB_{\text{child}}=LB_{\text{parent}}+M[i][j]+\Delta,
+\]
+where $M[i][j]$ is the selected entry in the parent's reduced matrix and $\Delta$ is the additional row and column reduction required by the child matrix.
+
+To create the child matrix:
+\begin{enumerate}[leftmargin=1.2cm]
+\item Set row $i$ to infinity because city $i$ cannot be departed from again.
+\item Set column $j$ to infinity because city $j$ cannot be entered again.
+\item Disallow a premature return to the starting city until all cities have been visited.
+\item Reduce the remaining matrix and add the extra reduction to the lower bound.
+\end{enumerate}
+
+\section{Algorithm / Procedure}
+The algorithm uses a min-priority queue. Each live node stores its current city, partial path, reduced matrix, and lower bound. The node with the smallest lower bound is expanded first.
+
+\begin{enumerate}[leftmargin=1.2cm]
+\item Set all diagonal entries of the cost matrix to infinity.
+\item Reduce the initial matrix by rows and then columns. The total reduction is the root lower bound.
+\item Insert the root node into a min-priority queue.
+\item Remove the node with the smallest lower bound.
+\item If all cities have been visited, add the cost of returning to the start and update the best tour.
+\item Otherwise, generate a child for each unvisited city that has a feasible edge.
+\item Calculate each child's lower bound using the selected reduced cost and any additional matrix reduction.
+\item Insert a child only if its lower bound is smaller than the best complete tour cost; otherwise prune it.
+\item Continue until no promising live nodes remain.
+\end{enumerate}
+
+\subsection{Pseudocode}
+\begin{lstlisting}[language=Python,caption={Branch and Bound using a reduced cost matrix}]
+reduce the initial cost matrix
+root_bound = total row and column reductions
+push root node into min-priority queue
+
+while priority queue is not empty:
+    node = pop node with minimum lower bound
+
+    if node.lower_bound >= best_tour_cost:
+        prune node
+        continue
+
+    if every city has been visited:
+        calculate exact cost including return to start
+        update best tour if it is cheaper
+        continue
+
+    for each unvisited next_city:
+        child_matrix = copy(node.reduced_matrix)
+        selected_cost = child_matrix[current][next_city]
+
+        set current row to infinity
+        set next_city column to infinity
+        prevent premature return to start
+        reduce child_matrix
+
+        child_bound = node.bound + selected_cost + new_reductions
+        if child_bound < best_tour_cost:
+            push child into priority queue
+        else:
+            prune child
+\end{lstlisting}
+
+\section{Worked Example (Step by Step)}
+Consider five cities. The cost matrix is:
+
+\[
+C=\begin{bmatrix}
+\infty&20&30&10&11\\
+15&\infty&16&4&2\\
+3&5&\infty&2&4\\
+19&6&18&\infty&3\\
+16&4&7&16&\infty
+\end{bmatrix}
+\]
+
+\subsection{Step 1: Row Reduction}
+The row minima are $10,2,2,3,4$. Therefore,
+\[
+R=10+2+2+3+4=21.
+\]
+After subtracting these values from their respective rows:
+\[
+\begin{bmatrix}
+\infty&10&20&0&1\\
+13&\infty&14&2&0\\
+1&3&\infty&0&2\\
+16&3&15&\infty&0\\
+12&0&3&12&\infty
+\end{bmatrix}
+\]
+
+\subsection{Step 2: Column Reduction}
+The column minima after row reduction are $1,0,3,0,0$. Therefore,
+\[
+K=1+0+3+0+0=4.
+\]
+The reduced matrix becomes:
+\[
+M=\begin{bmatrix}
+\infty&10&17&0&1\\
+12&\infty&11&2&0\\
+0&3&\infty&0&2\\
+15&3&12&\infty&0\\
+11&0&0&12&\infty
+\end{bmatrix}
+\]
+The initial lower bound is
+\[
+LB_{\text{root}}=R+K=21+4=\boxed{25}.
+\]
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\linewidth]{figures/reduced_cost_matrix.png}
+\caption{Reduced cost matrix obtained after row and column reductions.}
+\end{figure}
+
+\subsection{Step 3: Branching and Bounding}
+From city 1, the algorithm considers feasible next cities. For a selected edge $i\rightarrow j$, it adds the reduced matrix entry $M[i][j]$ to the parent's bound, blocks the used row and column, and performs further reductions. A min-priority queue ensures that the currently most promising partial route is expanded first.
+
+The algorithm does not assume that the first low-cost edge is part of the final answer. It compares complete tours and keeps the lowest total cost. Any partial route whose lower bound is at least the best complete route cost can be safely pruned.
+
+\subsection{Step 4: Optimal Tour}
+For this example, the optimal route found by the implementation is
+\[
+\boxed{1\rightarrow 4\rightarrow 2\rightarrow 5\rightarrow 3\rightarrow 1}
+\]
+Its total cost is
+\[
+10+6+2+7+3=\boxed{28}.
+\]
+The implementation independently checks the result against all possible tours for this five-city example.
+
+\section{Animation / Software Demonstration}
+The demonstration is implemented in Python using a reduced-cost-matrix Branch and Bound algorithm. A min-heap stores live nodes according to their lower bounds. The animation highlights the optimal tour one edge at a time.
+
+\textbf{Files:} \texttt{main.py}, \texttt{requirements.txt}, and \texttt{tsp\_branch\_bound\_animation.gif}.\\
+\textbf{How to run:} Install Python 3, run \texttt{pip install -r requirements.txt}, then run \texttt{python main.py}. The program prints the optimal route, minimum cost, initial lower bound, and node counts. It also displays and saves the route animation.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\linewidth]{figures/tsp_cost_graph.png}
+\caption{Input graph used by the program.}
+\end{figure}
+
+\section{Analysis}
+The Travelling Salesperson Problem is NP-hard. Branch and Bound is an exact method: in the worst case it may still examine an exponential number of partial tours. The reduced matrix gives a stronger lower bound than a simple partial-path cost and can reduce the search significantly, but it does not change the worst-case exponential nature of TSP.
+
+For a node, row and column reduction takes $O(n^2)$ time. In the worst case, the search tree has factorially many complete tours, so a broad worst-case upper bound is $O(n!\,n^2)$ for this straightforward matrix-copying implementation. The priority queue adds logarithmic overhead per insertion/removal. Space can also grow exponentially because many live nodes may be stored, each with an $n\times n$ matrix.
+
+\section{Applications}
+\begin{enumerate}[leftmargin=1.2cm]
+\item \textbf{Logistics and delivery:} selecting a low-cost order for visiting delivery locations.
+\item \textbf{Manufacturing:} planning drilling or tool movement between points on a workpiece.
+\item \textbf{Robotics:} determining a short route for a robot to inspect multiple locations.
+\item \textbf{Network design:} modelling route-planning subproblems where each location must be visited.
+\item \textbf{Scheduling:} arranging a sequence of tasks when transition costs depend on the order.
+\end{enumerate}
+
+\section{Conclusion}
+This report explained the Travelling Salesperson Problem and an exact Branch and Bound solution using the Reduced Cost Matrix method. Row and column reductions produce a lower bound, while branching explores possible next cities. A priority queue expands promising partial tours first, and pruning avoids branches that cannot improve the best known solution. The five-city example produced the optimal tour $1\rightarrow4\rightarrow5\rightarrow2\rightarrow3\rightarrow1$ with total cost 36. The Python demonstration and animation show the main idea in a practical form.
+
+\section*{Declaration of AI Tool Use}
+Tools used: ChatGPT assisted with structuring and drafting explanations, and generating example code and figures.
+
+What for: Initial drafting, explanation of the reduced cost matrix method, and code/figure preparation.
+
+Approximate share of AI-generated content: Substantial. Review and revise the report to match course requirements and your own work before submission.
+
+I confirm that I have reviewed the report and will ensure that the submitted work follows the course policy.
+
+\vspace{0.5cm}
+Signature: \rule{5cm}{0.4pt}\hfill Date: \rule{3cm}{0.4pt}
+
+\clearpage
+\begin{thebibliography}{9}
+\bibitem{cormen} T. H. Cormen, C. E. Leiserson, R. L. Rivest, and C. Stein, \textit{Introduction to Algorithms}, 4th ed. MIT Press, 2022.
+\bibitem{skiena} S. S. Skiena, \textit{The Algorithm Design Manual}, 3rd ed. Springer, 2020.
+\bibitem{geeks} GeeksforGeeks, ``Travelling Salesperson Problem using Reduced Matrix Method,'' available at \url{https://www.geeksforgeeks.org/dsa/travelling-salesman-problem-tsp-using-reduced-matrix-method/}.
+\bibitem{aits} AITS, ``Travelling Sales Person using Branch and Bound,'' Design and Analysis of Algorithms course notes, available at \url{https://aits-tpt.edu.in/wp-content/uploads/2022/06/DAA-min.pdf}.
+\end{thebibliography}
+\end{document}
